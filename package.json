@@ -1,0 +1,31 @@
+{
+  "name": "sto-rent-calc",
+  "version": "1.0.0",
+  "description": "STO 租金测算模型",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build-mac": "electron-builder --mac --publish=never",
+    "build-win": "electron-builder --win --publish=never"
+  },
+  "devDependencies": {
+    "electron": "27.3.11",
+    "electron-builder": "^24.9.0"
+  },
+  "build": {
+    "appId": "com.sto.rentcalc",
+    "productName": "STO租金测算",
+    "directories": {
+      "output": "dist"
+    },
+    "electronVersion": "27.3.11",
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.business"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "icon.png"
+    }
+  }
+}

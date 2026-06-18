@@ -1,0 +1,13 @@
+directories:
+  output: dist
+  buildResources: build
+appId: com.sto.rentcalc
+productName: STO租金测算
+electronVersion: 27.3.11
+mac:
+  target: dmg
+  category: public.app-category.business
+win:
+  target: nsis
+  icon: icon.png
+files: []

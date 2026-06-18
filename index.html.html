@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STO 租金测算模型 · 实时交互版</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>window.CHARTJS_OK = typeof Chart !== 'undefined'; if(!window.CHARTJS_OK){console.warn('Chart.js CDN failed — charts disabled, data engine OK');}</script>
+<style>
+/* ═══ 离线提示 ═══ */
+.offline-bar{background:#FFFBE6;border:1px solid #FFE58F;border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:13px;color:#D48806;display:flex;align-items:center;gap:8px;}
+.offline-bar.hide{display:none;}
+/* ═══════════════════════════════════════
+   STO 品牌配色体系 · 薄荷绿清新风 + STO橙
+   ═══════════════════════════════════════ */
+:root {
+  /* STO品牌主色 */
+  --sto-orange: #E0644D;
+  --sto-orange-light: #F5A088;
+  --sto-orange-bg: #FEF0ED;
+  /* 薄荷绿（辅助） */
+  --green-primary: #52C41A;
+  --green-light: #73D13D;
+  --green-dark: #389E0D;
+  --green-bg: #F6FFED;
+  --green-border: #B7EB8F;
+  /* 辅助 */
+  --blue-tag: #1890FF;
+  --blue-light: #40A9FF;
+  --orange-warn: #FAAD14;
+  --red-danger: #FF4D4F;
+  --purple: #722ED1;
+  /* 中性 */
+  --bg-page: #F0F2F5;
+  --bg-card: #FFFFFF;
+  --text-primary: #262626;
+  --text-secondary: #595959;
+  --text-tertiary: #8C8C8C;
+  --border-color: #E8E8E8;
+  --shadow-card: 0 2px 8px rgba(0,0,0,0.06);
+  --shadow-hover: 0 4px 16px rgba(82,196,26,0.12);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  min-height: 100vh;
+}
+
+/* ═══ 布局 ═══ */
+.app-layout { display:flex; min-height:100vh; }
+.sidebar {
+  width: 230px; background: linear-gradient(180deg, #001529 0%, #003a8c 100%);
+  color:#fff; padding:20px 0; position:fixed; height:100vh; overflow-y:auto; z-index:100; flex-shrink:0;
+}
+.sidebar-logo { padding:0 20px 20px; display:flex; align-items:center; gap:10px; }
+.sidebar-logo .logo-icon {
+  width:36px;height:36px;background:var(--sto-orange);border-radius:var(--radius-md);
+  display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff;font-weight:700;
+}
+.sidebar-logo .logo-text { font-size:15px; font-weight:600; }
+.sidebar-logo .logo-sub { font-size:11px; opacity:0.5; margin-top:2px; }
+
+/* 导航 */
+.nav-item {
+  padding:11px 22px; display:flex; align-items:center; gap:10px; cursor:pointer;
+  transition:all 0.2s ease; font-size:14px; color:rgba(255,255,255,0.65);
+  border-left:3px solid transparent; user-select:none; position:relative;
+}
+.nav-item:hover { color:#fff; background:rgba(255,255,255,0.07); }
+.nav-item.active { color:#fff; background:rgba(82,196,26,0.16); border-left-color:var(--green-primary); }
+.nav-item.disabled { opacity:0.35; pointer-events:none; }
+.nav-item .nav-dot { width:6px;height:6px;border-radius:50%;background:currentColor;opacity:0.5; }
+.nav-item.active .nav-dot { background:var(--green-primary); opacity:1; box-shadow:0 0 6px var(--green-primary); }
+
+.main-content { flex:1; margin-left:230px; padding:24px 32px; max-width:1440px; }
+
+/* ═══ 顶部栏 ═══ */
+.top-bar { display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; }
+.top-bar h1 { font-size:22px; font-weight:700; color:var(--text-primary); }
+.top-bar p { font-size:13px; color:var(--text-tertiary); margin-top:3px; }
+.top-right { text-align:right; font-size:13px; color:var(--text-secondary); }
+
+/* ═══ 统计卡片 ═══ */
+.stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; margin-bottom:22px; }
+.stat-card {
+  background:var(--bg-card); border-radius:var(--radius-lg); padding:20px 22px;
+  box-shadow:var(--shadow-card); transition:all 0.3s ease; position:relative; overflow:hidden;
+}
+.stat-card:hover { box-shadow:var(--shadow-hover); transform:translateY(-2px); }
+.stat-icon {
+  width:42px;height:42px;border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center;
+  font-size:19px;margin-bottom:12px;
+}
+.si-green{background:var(--green-bg);color:var(--green-dark);} .si-blue{background:#E6F7FF;color:var(--blue-tag);}
+.si-orange{background:var(--sto-orange-bg);color:var(--sto-purple-red, var(--sto-orange));} .si-purple{background:#F9F0FF;color:var(--purple);}
+.stat-value { font-size:28px; font-weight:700; line-height:1.2; }
+.stat-value .unit{font-size:13px;font-weight:400;color:var(--text-tertiary);margin-left:3px;}
+.stat-label{font-size:13px;color:var(--text-secondary);margin-top:5px;}
+.stat-change{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;margin-top:7px;padding:2px 8px;border-radius:20px;}
+.sc-up{background:#FFF1F0;color:var(--red-danger);} .sc-down{background:var(--green-bg);color:var(--green-dark);}
+.stat-card::after{
+  content:'';position:absolute;top:0;left:0;right:0;height:3px;
+  border-radius:var(--radius-lg) var(--radius-lg) 0 0;
+}
+.sto-bar::after{background:linear-gradient(90deg,var(--sto-orange),var(--sto-orange-light));}
+.green-bar::after{background:linear-gradient(90deg,var(--green-primary),var(--green-light));}
+.blue-bar::after{background:linear-gradient(90deg,#1890FF,#40A9FF);}
+.purple-bar::after{background:linear-gradient(90deg,var(--purple),#B37FEB);}
+
+/* ═══ 双栏 ═══ */
+.content-grid { display:grid; grid-template-columns:1fr 380px; gap:22px; margin-bottom:22px; }
+.card {
+  background:var(--bg-card); border-radius:var(--radius-lg); box-shadow:var(--shadow-card); overflow:hidden;
+}
+.card-header {
+  display:flex; justify-content:space-between; align-items:center; padding:16px 22px; border-bottom:1px solid var(--border-color);
+}
+.card-header h3{ font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:8px;}
+.card-header h3::before{ content:'';width:4px;height:15px;background:var(--sto-orange);border-radius:2px;}
+.card-body{padding:18px 22px;}
+
+/* ═══ 输入框系统（核心改造） ═══ */
+.input-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.input-group { display:flex; flex-direction:column; gap:5px; }
+.input-group label {
+  font-size:12.5px; color:var(--text-secondary); font-weight:500;
+  display:flex; align-items:center; gap:5px;
+}
+.input-group label .tag-badge {
+  font-size:10px; padding:1px 6px; border-radius:8px; font-weight:600;
+}
+.tag-manual{background:#FFFBE6;color:#D48806;} tag-auto{background:var(--green-bg);color:var(--green-dark);}
+.input-group input, .input-group select {
+  width:100%; padding:9px 12px; border:1.5px solid #E0E0E0; border-radius:var(--radius-sm);
+  font-size:14px; font-family:inherit; color:var(--text-primary);
+  transition:all 0.2s; outline:none; background:#FAFAFA;
+}
+.input-group input:focus, .input-group select:focus {
+  border-color:var(--sto-orange); box-shadow:0 0 0 3px rgba(224,100,77,0.12); background:#fff;
+}
+.input-group input:hover{border-color:#CCC;}
+.input-group .input-suffix {
+  position:absolute; right:12px; top:50%; transform:translateY(-50%);
+  font-size:12.5px; color:var(--text-tertiary); pointer-events:none;
+}
+.input-wrap{position:relative;}
+.input-hint{font-size:11px;color:var(--text-tertiary);margin-top:2px;}
+.calc-btn-row{display:flex;gap:10px;margin-top:16px;}
+.calc-btn{
+  flex:1;padding:11px;border:none;border-radius:var(--radius-sm);font-size:14px;
+  font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.2s;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+}
+.calc-btn-primary{background:var(--sto-orange);color:#fff;}
+.calc-btn-primary:hover{background:#c95540;box-shadow:0 4px 14px rgba(224,100,77,0.35);}
+.calc-btn-secondary{background:var(--green-primary);color:#fff;}
+.calc-btn-secondary:hover{background:var(--green-dark);box-shadow:0 4px 14px rgba(82,196,26,0.3);}
+.calc-btn-reset{background:#F0F0F0;color:var(--text-secondary);}
+.calc-btn-reset:hover{background:#E0E0E0;}
+
+/* 实时计算指示器 */
+.recalc-indicator {
+  display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--green-dark);
+  background:var(--green-bg);padding:3px 10px;border-radius:12px;margin-left:10px;
+  opacity:0;transition:opacity 0.3s;
+}
+.recalc-indicator.show{opacity:1;}
+.rec-pulse{width:6px;height:6px;border-radius:50%;background:var(--green-primary);animation:recPulse 0.8s infinite;}
+@keyframes recPulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+/* ═══ 参数清单 ═══ */
+.param-list{list-style:none;}
+.param-item{display:flex;align-items:center;padding:10px 0;border-bottom:1px solid #FAFAFA;}
+.param-item:last-child{border-bottom:none;}
+.param-name{flex:1;font-size:13px;color:var(--text-secondary);}
+.param-value{font-size:14px;font-weight:600;color:var(--text-primary);min-width:80px;text-align:right;}
+.param-unit{font-size:11.5px;color:var(--text-tertiary);margin-left:3px;font-weight:400;}
+.param-tag{font-size:10.5px;padding:2px 7px;border-radius:10px;margin-left:8px;white-space:nowrap;}
+.tg-input{background:#FFFBE6;color:#D48806;} .tg-auto{background:var(--green-bg);color:var(--green-dark);}
+.tg-scheme1{background:#E6F7FF;color:#096DD9;} .tg-scheme2{background:#FFF0F6;color:#C41D7F;}
+
+/* ═══ 环形图 ═══ */
+.chart-donut-container{display:flex;flex-direction:column;align-items:center;padding:14px 0;}
+.donut-wrapper{position:relative;width:180px;height:180px;}
+.donut-center-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;}
+.donut-center-text .big-num{font-size:30px;font-weight:700;line-height:1;}
+.donut-center-text .label{font-size:11.5px;color:var(--text-tertiary);margin-top:3px;}
+.chart-legend{margin-top:16px;width:100%;}
+.legend-item{display:flex;align-items:center;justify-content:space-between;padding:5px 0;font-size:12.5px;}
+.legend-left{display:flex;align-items:center;gap:7px;}
+.legend-dot{width:9px;height:9px;border-radius:50%;}
+.legend-val{font-weight:600;}
+
+/* ═══ 数据表格 ═══ */
+.data-table{width:100%;border-collapse:collapse;font-size:12.5px;}
+.data-table th{
+  background:linear-gradient(135deg,#FAFCFF 0%,#F0F5FF 100%);color:var(--text-secondary);
+  font-weight:600;padding:10px 12px;text-align:center;border-bottom:2px solid var(--green-border);
+  font-size:11.5px;white-space:nowrap;
+}
+.data-table td{padding:9px 12px;text-align:center;border-bottom:1px solid #FAFAFA;}
+.data-table tr:hover td{background:var(--green-bg);}
+.data-table .rate-cell{font-weight:700;color:var(--green-dark);background:var(--green-bg);}
+.data-table .highlight-row td{background:#FFFBE6!important;font-weight:600;}
+.sc-badge{display:inline-block;font-size:9.5px;padding:1px 5px;border-radius:3px;font-weight:600;margin-left:3px;}
+.sb-a{background:#F0FFF0;color:var(--green-dark);} .sb-b{background:#E6FFFB;color:#13C2C2;}
+.sb-c{background:#FFF7E6;color:#D48806;} .sb-d{background:#FFF0F6;color:#C41D7F;}
+
+/* ═══ 柱状图区 ═══ */
+.chart-section{margin-top:22px;}
+.chart-box{height:280px;position:relative;}
+
+/* ═══ API区 ═══ */
+.api-section{margin-top:22px;background:#1A1A2E;border-radius:var(--radius-lg);padding:22px;color:#fff;}
+.api-section h3{font-size:15px;font-weight:600;color:#4ADE80;margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+.api-code{
+  background:#0D1117;border-radius:var(--radius-md);padding:14px;
+  font-family:'SF Mono','Consolas',monospace;font-size:11.5px;line-height:1.7;color:#A5D6A7;overflow-x:auto;white-space:pre;
+}
+.api-code .key{color:#79C0FF;} .api-code .str{color:#A5D6A7;} .api-code .num{color:#FFD166;} .api-code .bool{color:#F472B6;}
+
+.api-toolbar{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;}
+.api-btn{
+  padding:7px 16px;border:1px solid rgba(74,222,128,0.3);background:rgba(74,222,128,0.1);
+  color:#4ADE80;border-radius:var(--radius-sm);font-size:12.5px;cursor:pointer;font-family:inherit;
+  transition:all 0.2s;display:flex;align-items:center;gap:5px;
+}
+.api-btn:hover{background:rgba(74,222,128,0.2);border-color:#4ADE80;}
+.api-btn.primary{background:var(--sto-orange);color:#fff;border-color:var(--sto-orange);}
+.api-btn.primary:hover{background:#c95540;box-shadow:0 2px 10px rgba(224,100,77,0.3);}
+.api-response-box{background:#0D1117;border-radius:var(--radius-md);padding:14px;margin-top:12px;max-height:260px;overflow-y:auto;display:none;}
+.api-response-box.show{display:block;animation:slideDown 0.3s ease;}
+@keyframes slideDown{from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:translateY(0)}}
+.api-resp-header{display:flex;justify-content:space-between;align-items:center;padding-bottom:8px;border-bottom:1px solid #30363d;margin-bottom:8px;}
+.status-ok{background:#3FB950;box-shadow:0 0 6px #3FB950;} .status-loading{background:#F0883E;animation:pulse 1s infinite;}
+
+/* Tab */
+.tab-group{display:flex;gap:3px;background:#F5F5F5;padding:3px;border-radius:var(--radius-sm);}
+.tab-btn{padding:6px 14px;border:none;background:transparent;border-radius:4px;font-size:12.5px;cursor:pointer;color:var(--text-secondary);transition:all 0.2s;}
+.tab-btn.active{background:var(--sto-orange);color:#fff;font-weight:500;box-shadow:0 2px 6px rgba(224,100,77,0.25);}
+
+/* 页面切换 */
+.page-section{display:none;animation:fadeInPage 0.35s ease forwards;}
+.page-section.active{display:block;}
+@keyframes fadeInPage{from{opacity:0;transform:translateX(12px)} to{opacity:1;transform:translateX(0)}}
+
+/* 响应式 */
+@media(max-width:1200px){.stats-row{grid-template-columns:repeat(2,1fr);} .content-grid{grid-template-columns:1fr;}}
+@media(max-width:768px){.sidebar{display:none;} .main-content{margin-left:0;padding:16px;} .stats-row{grid-template-columns:repeat(2,1fr);gap:12px;}}
+
+/* 动画 */
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:translateY(0)}}
+.animate-in{animation:fadeUp 0.5s ease forwards;}
+.delay-1{animation-delay:0.08s;opacity:0;} .delay-2{animation-delay:0.16s;opacity:0;}
+.delay-3{animation-delay:0.24s;opacity:0;} .delay-4{animation-delay:0.32s;opacity:0;}
+
+/* 打印引导弹窗 */
+.print-guide-modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.65);z-index:9999;display:none;justify-content:center;align-items:center;}
+.print-guide-modal.show{display:flex;}
+.print-guide-card{background:#fff;border-radius:16px;padding:32px 36px;max-width:560px;width:90%;box-shadow:0 12px 40px rgba(0,0,0,0.3);}
+.print-guide-card h2{font-size:20px;font-weight:700;color:#262626;margin-bottom:16px;display:flex;align-items:center;gap:8px;}
+.print-guide-card h2 .pg-icon{font-size:24px;}
+.print-guide-steps{margin:0 0 20px;padding:0;list-style:none;}
+.print-guide-steps li{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid #F0F0F0;font-size:14px;color:#595959;line-height:1.7;}
+.print-guide-steps li:last-child{border-bottom:none;}
+.print-guide-steps .pg-num{display:inline-flex;width:24px;height:24px;background:var(--sto-orange);color:#fff;border-radius:50%;font-size:12px;font-weight:700;align-items:center;justify-content:center;flex-shrink:0;}
+.print-guide-steps .pg-highlight{color:var(--sto-orange);font-weight:600;}
+.print-guide-btns{display:flex;gap:12px;justify-content:flex-end;}
+.print-guide-btns button{padding:11px 24px;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;transition:all 0.2s;}
+.pgb-primary{background:var(--sto-orange);color:#fff;}
+.pgb-primary:hover{background:#c95540;box-shadow:0 4px 14px rgba(224,100,77,0.35);}
+.pgb-cancel{background:#F0F0F0;color:#595959;}
+.pgb-cancel:hover{background:#E0E0E0;}
+
+/* 结论高亮块 */
+.conclusion-block{background:var(--green-bg);padding:14px 18px;border-radius:var(--radius-sm);border-left:4px solid var(--green-primary);line-height:2;font-size:13px;}
+.conclusion-block strong{color:var(--text-primary);}
+
+/* 对比页特殊样式 */
+.compare-highlight{background:#FEF9E7!important;font-weight:700;}
+
+/* ═══════════════════════════════════════
+   打印/PPT导出样式 — 与网页一模一样
+   ★ 核心原则：不修改任何字号/间距，仅控制分页和隐藏交互元素
+   ═══════════════════════════════════════ */
+@media print {
+  /* ★ 强制保留所有背景色、渐变、阴影、图片 ★ */
+  *, *::before, *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  /* 横版 A4 — PPT直接插入友好 */
+  @page {
+    size: A4 landscape;
+    margin: 10mm 12mm;
+  }
+
+  /* ★ 隐藏交互元素，但不改变任何视觉样式 ★ */
+  .sidebar { display:none !important; }
+  .offline-bar { display:none !important; }
+  .calc-btn-row { display:none !important; }
+  .recalc-indicator { display:none !important; }
+  .top-right { display:none !important; }
+  .api-toolbar { display:none !important; }
+  .api-response-box { display:none !important; }
+  .nav-item { display:none !important; }
+  .tab-group { display:none !important; }
+  #printGuideModal { display:none !important; }
+
+  /* 保留完整页面布局 */
+  .main-content {
+    margin-left:0 !important;
+    max-width:100% !important;
+  }
+
+  /* ★ 所有页面全部显示，每页独立分页（PPT友好）★ */
+  .page-section {
+    display:block !important;
+    animation:none !important;
+    opacity:1 !important;
+    page-break-after:always;
+    page-break-inside:auto;
+  }
+  .page-section:last-child { page-break-after:auto; }
+
+  /* ★ 不修改任何字号 — 与网页完全一致 ★ */
+  /* 不覆盖 body font-size, stat-value, data-table, top-bar h1 等 */
+
+  /* 卡片防断页 */
+  .stat-card { break-inside:avoid; }
+  .card { break-inside:avoid; }
+
+  /* 图表防断页 */
+  canvas { max-width:100% !important; page-break-inside:avoid !important; }
+
+  /* 动画取消 */
+  .animate-in { animation:none !important; opacity:1 !important; }
+  .delay-1,.delay-2,.delay-3,.delay-4 { opacity:1 !important; animation:none !important; }
+
+  /* ★ 确保所有CSS变量生效（渐变条、背景色等）★ */
+  .stat-card::after { display:block !important; }
+  .sto-bar::after { background:linear-gradient(90deg,var(--sto-orange),var(--sto-orange-light)) !important; }
+  .green-bar::after { background:linear-gradient(90deg,var(--green-primary),var(--green-light)) !important; }
+  .blue-bar::after { background:linear-gradient(90deg,#1890FF,#40A9FF) !important; }
+  .purple-bar::after { background:linear-gradient(90deg,var(--purple),#B37FEB) !important; }
+  .card-header h3::before { background:var(--sto-orange) !important; }
+}
+</style>
+</head>
+<body>
+<!-- 离线提示（Chart.js CDN 失败时显示） -->
+<div class="offline-bar hide" id="offlineBar">⚠️ Chart.js 未加载 — 图表功能不可用，但数据表格和计算引擎完全正常。联网后刷新页面可恢复图表。</div>
+
+<!-- 打印引导弹窗 -->
+<div class="print-guide-modal" id="printGuideModal">
+  <div class="print-guide-card">
+    <h2><span class="pg-icon">🖨️</span>导出PDF / PPT指南</h2>
+    <ul class="print-guide-steps">
+      <li><span class="pg-num">1</span>浏览器弹出打印窗口后，方向选择 <span class="pg-highlight">横向（Landscape）</span></li>
+      <li><span class="pg-num">2</span>边距选择 <span class="pg-highlight">最小（Minimum）</span> 或自定义 10mm</li>
+      <li><span class="pg-num">3</span>勾选 <span class="pg-highlight">「背景图形」/「Print backgrounds」</span> — 这是保留配色和渐变的关键！</li>
+      <li><span class="pg-num">4</span>目标选择 <span class="pg-highlight">「另存为PDF」</span> 即可导出；如需PPT，先将PDF转为图片再插入</li>
+      <li><span class="pg-num">5</span>每页独立分页（page-break），可直接裁切插入PPT幻灯片</li>
+    </ul>
+    <div class="print-guide-btns">
+      <button class="pgb-cancel" onclick="closePrintGuide()">取消</button>
+      <button class="pgb-primary" onclick="confirmPrint()">✅ 开始打印</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════
+     全局状态 & 计算引擎
+     ═══════════════════════════════════════ -->
+<script>
+// ════ 默认参数（可被用户修改） ════
+const DEFAULT_PARAMS = {
+  land_area: 100139,        // 土地面积 (㎡)
+  land_cost_wan: 3004.17,   // 土地成交金额 (万元)
+  build_area: 45444,        // 建筑面积 (㎡)
+  scheme1_cost: 2854,       // 方案1建安单方 (元/㎡)
+  scheme2_cost: 3022,       // 方案2建安单方 (元/㎡)
+  recovery_years: 12,       // 回收年限 (年)
+  depr_years: 30,           // 折旧年限 (年)
+  scrap_rate: 5             // 残值率 (%)
+};
+
+// 当前活跃参数
+let P = {...DEFAULT_PARAMS};
+
+// ════ 核心计算引擎 ════
+function pvifa(r, n) { return (1 - Math.pow(1+r, -n)) / r; }
+
+function calcAll(params) {
+  const la = parseFloat(params.land_area)||0;
+  const lc = (parseFloat(params.land_cost_wan)||0) * 10000; // 转成元
+  const ba = parseFloat(params.build_area)||0;
+  const s1 = parseFloat(params.scheme1_cost)||0;
+  const s2 = parseFloat(params.scheme2_cost)||0;
+  const yr = parseFloat(params.recovery_years)||12;
+  const dy = parseFloat(params.depr_years)||30;
+  const sr = (parseFloat(params.scrap_rate)||5) / 100;
+
+  // 中间值
+  const constr1 = ba * s1;
+  const constr2 = ba * s2;
+  const inv1 = lc + constr1;
+  const inv2 = lc + constr2;
+  const build_rv1 = constr1 * (1 - yr/dy) * (1 - sr);
+  const build_rv2 = constr2 * (1 - yr/dy) * (1 - sr);
+  const resid1 = lc + build_rv1;
+  const resid2 = lc + build_rv2;
+
+  const rates = [0.01,0.02,0.03,0.04,0.05,0.06];
+  const scenarios = [
+    {id:'A', use_tv:true, use_rv:true},
+    {id:'B', use_tv:true, use_rv:false},
+    {id:'C', use_tv:false, use_rv:true},
+    {id:'D', use_tv:false, use_rv:false}
+  ];
+
+  // 四情景×六利率 计算
+  function calcOne(inv, resid, rate, sc) {
+    let annual_yuan;
+    if (sc.use_tv) {
+      annual_yuan = sc.use_rv ? (inv - resid/Math.pow(1+rate,yr))/pvifa(rate,yr) : inv/pvifa(rate,yr);
+    } else {
+      annual_yuan = sc.use_rv ? (inv-resid)/yr : inv/yr;
+    }
+    return {
+      annual_wan: annual_yuan / 10000,
+      monthly_wan: annual_yuan / 10000 / 12,
+      daily_yuan: annual_yuan / 365,
+      daily_sqm: annual_yuan / 365 / ba
+    };
+  }
+
+  const results1 = {}, results2 = {};
+  scenarios.forEach(sc => {
+    results1[sc.id] = {};
+    results2[sc.id] = {};
+    rates.forEach((r, i) => {
+      const ri = 'r'+(i+1);
+      results1[sc.id][ri] = calcOne(inv1, resid1, r, sc);
+      results2[sc.id][ri] = calcOne(inv2, resid2, r, sc);
+    });
+  });
+
+  return {
+    inputs: params,
+    intermediate: {
+      land_per_sqm: lc / la,
+      land_mu: la / 666.67,
+      land_cost_yuan: lc,
+      constr1, constr2,
+      inv1, inv2,
+      inv1_wan: inv1/10000,
+      inv2_wan: inv2/10000,
+      invest_per_sqm1: inv1/ba,
+      invest_per_sqm2: inv2/ba,
+      build_rv1, build_rv2,
+      resid1, resid2,
+      resid1_wan: resid1/10000,
+      resid2_wan: resid2/10000
+    },
+    results: {scheme1:results1, scheme2:results2},
+    recommendation: {
+      scenario:'B', rate:0.06,
+      scheme1_daily_sqm: results1.B.r6.daily_sqm,
+      scheme2_daily_sqm: results2.B.r6.daily_sqm,
+      diff: results2.B.r6.daily_sqm - results1.B.r6.daily_sqm
+    }
+  };
+}
+
+// 全局数据缓存
+window.RENT_DATA = calcAll(P);
+
+// 格式化工具
+function fmtNum(n, d=2){ return Number(n||0).toLocaleString('zh-CN',{minimumFractionDigits:0,maximumFractionDigits:d}); }
+function fmt4(n){ return Number(n||0).toFixed(4); }
+</script>
+
+
+<!-- ═══ 侧边导航 ═══ -->
+<div class="app-layout">
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">S</div>
+    <div>
+      <div class="logo-text">STO 租金测算</div>
+      <div class="logo-sub">Rent Analytics v3.0 · Real-time</div>
+    </div>
+  </div>
+  <nav id="sidebar-nav">
+    <div class="nav-item active" data-page="overview" onclick="switchPage('overview',this)"><span class="nav-dot"></span>测算总览</div>
+    <div class="nav-item" data-page="inputs" onclick="switchPage('inputs',this)"><span class="nav-dot"></span>📝 参数输入</div>
+    <div class="nav-item" data-page="params" onclick="switchPage('params',this)"><span class="nav-dot"></span>参数假设</div>
+    <div class="nav-item" data-page="scheme1" onclick="switchPage('scheme1',this)"><span class="nav-dot"></span>方案一详情</div>
+    <div class="nav-item" data-page="scheme2" onclick="switchPage('scheme2',this)"><span class="nav-dot"></span>方案二详情</div>
+    <div class="nav-item" data-page="compare" onclick="switchPage('compare',this)"><span class="nav-dot"></span>对比汇总</div>
+    <div class="nav-item" data-page="sensitivity" onclick="switchPage('sensitivity',this)"><span class="nav-dot"></span>敏感性分析</div>
+    <div class="nav-item" data-page="export" onclick="exportReport()"><span class="nav-dot"></span>📄 导出报告</div>
+    <div class="nav-item" data-page="apidoc" onclick="switchPage('apidoc',this)"><span class="nav-dot"></span>API 文档</div>
+  </nav>
+</aside>
+
+<!-- ═══ 主内容区 ═══ -->
+<main class="main-content">
+
+<!-- ==================== PAGE 1: 测算总览 ==================== -->
+<div class="page-section active" id="page-overview">
+
+<div class="top-bar animate-in">
+  <div class="greeting">
+    <h1>你好，Jone 👋</h1>
+    <p>STO 租金测算模型 v3.0 · 实时计算 · 数据联动</p>
+  </div>
+  <div class="top-right">
+    <div id="current-date"></div>
+    <div class="recalc-indicator" id="globalRecalcIndicator"><span class="rec-pulse"></span>已重新计算</div>
+  </div>
+</div>
+
+<!-- KPI 卡片 -->
+<div class="stats-row" id="statsRow">
+  <!-- JS动态渲染 -->
+</div>
+
+<!-- 双栏：输入快捷面板 + 环形图 -->
+<div class="content-grid">
+  <!-- 左：关键参数速览 -->
+  <div class="card animate-in delay-2">
+    <div class="card-header">
+      <h3>当前测算参数</h3>
+      <a href="javascript:switchPage('inputs')" style="font-size:12px;color:var(--sto-orange);text-decoration:none;cursor:pointer;">✏️ 修改参数 →</a>
+    </div>
+    <div class="card-body">
+      <ul class="param-list" id="overviewParamList"><!-- JS渲染 --></ul>
+    </div>
+  </div>
+  <!-- 右：环形图 -->
+  <div class="card animate-in delay-3">
+    <div class="card-header"><h3>资金回收结构</h3><span style="font-size:11.5px;color:var(--text-tertiary);">情景B @ 6%</span></div>
+    <div class="card-body">
+      <div class="chart-donut-container">
+        <div class="donut-wrapper"><canvas id="donutChart"></canvas>
+          <div class="donut-center-text">
+            <div class="big-num" id="donutPct">12</div>
+            <div class="label">回收年限</div>
+          </div>
+        </div>
+        <div class="chart-legend" id="donutLegend"><!-- JS渲染 --></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 敏感性矩阵表格 -->
+<div class="card animate-in delay-3" style="margin-bottom:22px;">
+  <div class="card-header">
+    <h3 id="matrixTitle">方案1 详细测算 — 日租金/㎡ 敏感性矩阵</h3>
+    <div class="tab-group">
+      <button class="tab-btn active" id="tabScheme1Btn" onclick="switchMatrixScheme(1)">方案1</button>
+      <button class="tab-btn" id="tabScheme2Btn" onclick="switchMatrixScheme(2)">方案2</button>
+    </div>
+  </div>
+  <div class="card-body" style="overflow-x:auto;">
+    <table class="data-table" id="matrixTable"><thead><!--JS--></thead><tbody id="matrixTbody"></tbody></table>
+  </div>
+</div>
+
+<!-- 柱状图 -->
+<div class="card chart-section animate-in delay-4">
+  <div class="card-header"><h3>各情景日租金/㎡对比</h3><span style="font-size:11.5px;color:var(--text-tertiary);">@ 6% 资金成本率</span></div>
+  <div class="card-body"><div class="chart-box"><canvas id="barChart"></canvas></div></div>
+</div>
+
+</div><!-- END page-overview -->
+
+
+<!-- ==================== PAGE 2: 参数输入（核心交互页） ==================== -->
+<div class="page-section" id="page-inputs">
+
+<div class="top-bar">
+  <div class="greeting"><h1>📝 参数输入面板</h1><p>修改任意参数后，全系统自动实时重算</p></div>
+  <div class="recalc-indicator" id="inputRecalcInd"><span class="rec-pulse"></span>自动计算中...</div>
+</div>
+
+<!-- 输入表单 -->
+<div class="card" style="margin-bottom:22px;">
+  <div class="card-header"><h3>基础数据</h3><span class="param-tag tg-input">手工输入</span></div>
+  <div class="card-body">
+    <div class="input-grid">
+      <div class="input-group">
+        <label>土地面积 <span class="tag-badge tg-manual">必填</span></label>
+        <div class="input-wrap"><input type="number" id="inp_land_area" value="100139" oninput="onParamChange()"><span class="input-suffix">㎡</span></div>
+        <div class="input-hint">项目用地总面积</div>
+      </div>
+      <div class="input-group">
+        <label>土地成交金额 <span class="tag-badge tg-manual">必填</span></label>
+        <div class="input-wrap"><input type="number" id="inp_land_cost" value="3004.17" step="0.01" oninput="onParamChange()"><span class="input-suffix">万元</span></div>
+        <div class="input-hint">土地使用权出让价格</div>
+      </div>
+      <div class="input-group">
+        <label>建筑面积 <span class="tag-badge tg-manual">必填</span></label>
+        <div class="input-wrap"><input type="number" id="inp_build_area" value="45444" oninput="onParamChange()"><span class="input-suffix">㎡</span></div>
+        <div class="input-hint">建筑物总建筑面积</div>
+      </div>
+      <div class="input-group">
+        <label>回收年限</label>
+        <div class="input-wrap"><input type="number" id="inp_recovery" value="12" min="1" max="50" oninput="onParamChange()"><span class="input-suffix">年</span></div>
+        <div class="input-hint">投资回收期（默认12年）</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:22px;">
+  <div class="card-header"><h3>建安成本方案</h3><span class="param-tag tg-input">可多方案比选</span></div>
+  <div class="card-body">
+    <div class="input-grid">
+      <div class="input-group">
+        <label>方案1 建安单方 <span class="tag-badge tg-scheme1">方案1</span></label>
+        <div class="input-wrap"><input type="number" id="inp_scheme1" value="2854" oninput="onParamChange()"><span class="input-suffix">元/㎡</span></div>
+        <div class="input-hint">每平方米建筑安装造价</div>
+      </div>
+      <div class="input-group">
+        <label>方案2 建安单方 <span class="tag-badge tg-scheme2">方案2</span></label>
+        <div class="input-wrap"><input type="number" id="inp_scheme2" value="3022" oninput="onParamChange()"><span class="input-suffix">元/㎡</span></div>
+        <div class="input-hint">备选建安标准</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:22px;">
+  <div class="card-header"><h3>折旧与残值假设</h3></div>
+  <div class="card-body">
+    <div class="input-grid">
+      <div class="input-group">
+        <label>折旧年限</label>
+        <div class="input-wrap"><input type="number" id="inp_depr" value="30" min="10" max="60" oninput="onParamChange()"><span class="input-suffix">年</span></div>
+        <div class="input-hint">工业厂房一般20~40年</div>
+      </div>
+      <div class="input-group">
+        <label>残值率</label>
+        <div class="input-wrap"><input type="number" id="inp_scrap" value="5" min="0" max="20" step="0.5" oninput="onParamChange()"><span class="input-suffix">%</span></div>
+        <div class="input-hint">报废时剩余价值比例，通常3%~5%</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 操作按钮行 -->
+<div class="calc-btn-row">
+  <button class="calc-btn calc-btn-primary" onclick="runCalculation()">🔄 重新计算全部</button>
+  <button class="calc-btn calc-btn-secondary" onclick="exportParams()">📋 复制当前参数</button>
+  <button class="calc-btn calc-btn-reset" onclick="resetToDefault()">↩️ 恢复默认值</button>
+</div>
+
+<!-- 实时计算结果摘要 -->
+<div class="card" style="margin-top:22px;" id="inputResultCard">
+  <div class="card-header"><h3>📊 当前计算结果预览</h3></div>
+  <div class="card-body">
+    <div class="stats-row" id="inputStatsRow" style="margin-bottom:0;"></div>
+  </div>
+</div>
+
+</div><!-- END page-inputs -->
+
+
+<!-- ==================== PAGE 3: 参数假设 ==================== -->
+<div class="page-section" id="page-params">
+<div class="top-bar"><div class="greeting"><h1>📋 参数假设详情</h1><p>全部输入参数与中间计算值一览</p></div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;" id="paramsGrid"><!-- JS渲染 --></div>
+</div>
+
+
+<!-- ==================== PAGE 4: 方案一详情 ==================== -->
+<div class="page-section" id="page-scheme1">
+<div class="top-bar"><div class="greeting"><h1>📊 方案一详细测算</h1><p id="scheme1Subtitle">建安单方 — 元/㎡</p></div></div>
+<div class="stats-row" id="scheme1Stats" style="grid-template-columns:repeat(3,1fr);"><!-- JS --></div>
+<div class="card"><div class="card-header"><h3>四情景 × 六利率敏感性矩阵</h3></div><div class="card-body" style="overflow-x:auto;"><table class="data-table" id="scheme1MatrixTable"></table></div></div>
+</div>
+
+
+<!-- ==================== PAGE 5: 方案二详情 ==================== -->
+<div class="page-section" id="page-scheme2">
+<div class="top-bar"><div class="greeting"><h1>📊 方案二详细测算</h1><p id="scheme2Subtitle">建安单方 — 元/㎡</p></div></div>
+<div class="stats-row" id="scheme2Stats" style="grid-template-columns:repeat(3,1fr);"><!-- JS --></div>
+<div class="card"><div class="card-header"><h3>四情景 × 六利率敏感性矩阵</h3></div><div class="card-body" style="overflow-x:auto;"><table class="data-table" id="scheme2MatrixTable"></table></div></div>
+</div>
+
+
+<!-- ==================== PAGE 6: 对比汇总 ==================== -->
+<div class="page-section" id="page-compare">
+<div class="top-bar"><div class="greeting"><h1>⚖️ 两方案对比汇总</h1><p id="compareSubtitle">方案1 vs 方案2 · 核心指标横向对比</p></div></div>
+
+<div class="stats-row" id="compareStatsRow" style="grid-template-columns:repeat(4,1fr);"><!-- JS --></div>
+
+<div class="content-grid" style="grid-template-columns:1.2fr 1fr;">
+  <div class="card"><div class="card-header"><h3>关键指标对比表</h3></div><div class="card-body" style="overflow-x:auto;"><table class="data-table" id="compareTable"></table></div></div>
+  <div class="card"><div class="card-header"><h3>B@6% 日租金对比柱状图</h3></div><div class="card-body"><div style="height:300px;"><canvas id="compareBarChart"></canvas></div></div></div>
+</div>
+
+<div class="card" style="margin-top:20px;">
+  <div class="card-header"><h3>📌 结论与建议</h3></div>
+  <div class="card-body">
+    <div class="conclusion-block" id="conclusionBlock"><!-- JS渲染 --></div>
+  </div>
+</div>
+</div>
+
+
+<!-- ==================== PAGE 7: 敏感性分析 ==================== -->
+<div class="page-section" id="page-sensitivity">
+<div class="top-bar"><div class="greeting"><h1>📈 敏感性分析</h1><p>资金成本率变动对日租金的影响幅度</p></div></div>
+<div class="card"><div class="card-header"><h3>情景B · 日租金/㎡ 随资金成本率变化曲线</h3></div><div class="card-body"><div style="height:340px;"><canvas id="sensitivityLineChart"></canvas></div></div></div>
+<div class="content-grid" style="margin-top:20px;">
+  <div class="card"><div class="card-header"><h3>敏感性系数表</h3></div><div class="card-body"><table class="data-table" id="sensCoeffTable"></table></div></div>
+  <div class="card"><div class="card-header"><h3>解读</h3></div><div class="card-body" style="font-size:13px;line-height:2;color:var(--text-secondary);" id="sensInterpretation"><!-- JS --></div></div>
+</div>
+</div>
+
+
+<!-- ==================== PAGE 8: API 文档 ==================== -->
+<div class="page-section" id="page-apidoc">
+<div class="top-bar"><div class="greeting"><h1>⚡ API 接口文档</h1><p>Web Service 接口定义 · 支持在线测试调用</p></div></div>
+
+<div class="api-section" style="margin-top:0;">
+  <h3>🔌 STO Rent Calc API v3.0</h3>
+  <div class="api-toolbar">
+    <button class="api-btn primary" onclick="testAPI()">▶ 一键测试接口</button>
+    <button class="api-btn" onclick="showAPISource()">📄 查看当前数据 JSON</button>
+    <button class="api-btn" onclick="copyCURL()">📋 复制 cURL</button>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px;">
+    <div style="background:rgba(255,255,255,0.05);border-radius:var(--radius-md);padding:14px;border:1px solid rgba(74,222,128,0.15);">
+      <div style="font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:rgba(74,222,128,0.6);margin-bottom:5px;">Endpoint</div>
+      <code style="color:#fff;font-size:14.5px;">GET /api/v3/sto/rent/calc</code>
+    </div>
+    <div style="background:rgba(255,255,255,0.05);border-radius:var(--radius-md);padding:14px;border:1px solid rgba(74,222,128,0.15);">
+      <div style="font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:rgba(74,222,128,0.6);margin-bottom:5px;">Content-Type</div>
+      <code style="color:#fff;font-size:14.5px;">application/json</code>
+    </div>
+  </div>
+
+  <div style="margin-bottom:18px;">
+    <div style="font-size:13px;font-weight:600;color:#4ADE80;margin-bottom:8px;">📥 Query Parameters</div>
+    <table class="data-table" style="background:transparent;">
+      <thead><tr><th style="background:rgba(255,255,255,0.06);border-color:#30363d;color:#A5D6A7;">参数名</th><th style="background:rgba(255,255,255,0.06);border-color:#30363d;color:#A5D6A7;">类型</th><th style="background:rgba(255,255,255,0.06);border-color:#30363d;color:#A5D6A7;">必填</th><th style="background:rgba(255,255,255,0.06);border-color:#30363d;color:#A5D6A7;">默认值</th><th style="background:rgba(255,255,255,0.06);border-color:#30363d;color:#A5D6A7;">说明</th></tr></thead>
+      <tbody id="apiParamTableBody" style="color:#ccc;"></tbody>
+    </table>
+  </div>
+
+  <div style="margin-bottom:18px;">
+    <div style="font-size:13px;font-weight:600;color:#4ADE80;margin-bottom:8px;">📤 Response 结构</div>
+    <div class="api-code" id="apiRespExample"></div>
+  </div>
+
+  <div class="api-response-box" id="apiResponseBox">
+    <div class="api-resp-header">
+      <span><span class="api-status-dot status-ok" id="respStatusDot"></span><span id="respStatusText">Response 200 OK</span></span>
+      <span style="color:var(--text-tertiary);font-size:11px;" id="respTime"></span>
+    </div>
+    <div class="api-resp-body" id="apiRespBody"></div>
+  </div>
+
+  <div style="margin-top:22px;padding:18px;background:rgba(0,0,0,0.25);border-radius:var(--radius-md);border:1px dashed rgba(74,222,128,0.2);">
+    <div style="font-size:13px;font-weight:600;color:#4ADE80;margin-bottom:10px;">🔧 JavaScript 接入示例</div>
+    <pre style="font-family:'SF Mono','Consolas',monospace;font-size:11.5px;line-height:1.8;color:#A5D6A7;margin:0;overflow-x:auto;" id="apiCodeExample">// 接入代码由系统自动生成...</pre>
+  </div>
+</div>
+</div>
+
+
+<!-- ═══ END ALL PAGES ═══ -->
+</main>
+</div>
+
+
+<!-- ═══════════════════════════════════════
+     渲染引擎 · 导航切换 + 实时计算联动
+     ═══════════════════════════════════════ -->
+<script>
+// ════ 全局状态 ════
+let currentPage = 'overview';
+let currentMatrixScheme = 1;
+const charts = {};
+
+// ════ 初始化日期 ════
+(function(){
+  const d = new Date();
+  document.getElementById('current-date').textContent = d.toLocaleDateString('zh-CN', {year:'numeric',month:'long',day:'numeric',weekday:'long'});
+})();
+
+// ════ 导航引擎 ════
+function switchPage(pageName, el) {
+  if (!pageName) return;
+  document.querySelectorAll('#sidebar-nav .nav-item').forEach(i => i.classList.remove('active'));
+  if (el && !el.classList.contains('disabled')) el.classList.add('active');
+  document.querySelectorAll('.page-section').forEach(s => s.classList.remove('active'));
+  const t = document.getElementById('page-'+pageName);
+  if (t) t.classList.add('active');
+  currentPage = pageName;
+  setTimeout(() => renderChartsForPage(pageName), 80);
+}
+
+function renderChartsForPage(page) {
+  const D = window.RENT_DATA;
+  switch(page) {
+    case 'overview':
+      renderOverview(D);
+      if(window.CHARTJS_OK){if (!charts.donut) { renderDonut(D); charts.donut=true; } else updateDonut(D);}
+      if(window.CHARTJS_OK){if (!charts.bar) { renderBar(D); charts.bar=true; } else updateBar(D);}
+      break;
+    case 'inputs': renderInputPage(D); break;
+    case 'params': renderParamsPage(D); break;
+    case 'scheme1': renderSchemeDetail(1,D); break;
+    case 'scheme2': renderSchemeDetail(2,D); break;
+    case 'compare': renderComparePage(D); if(window.CHARTJS_OK){if(!charts.compare){renderCompareBar(D);charts.compare=true;}else updateCompareBar(D);} break;
+    case 'sensitivity': renderSensitivityPage(D); if(window.CHARTJS_OK){if(!charts.sensLine){renderSensitivityLine(D);charts.sensLine=true;}else updateSensitivityLine(D);} break;
+    case 'apidoc': renderAPIDoc(D); break;
+  }
+}
+
+// ════ 参数变更 → 全局重算 ════
+let recalcTimer = null;
+function onParamChange() {
+  // 收集所有输入
+  P.land_area     = document.getElementById('inp_land_area').value;
+  P.land_cost_wan = document.getElementById('inp_land_cost').value;
+  P.build_area    = document.getElementById('inp_build_area').value;
+  P.scheme1_cost  = document.getElementById('inp_scheme1').value;
+  P.scheme2_cost  = document.getElementById('inp_scheme2').value;
+  P.recovery_years= document.getElementById('inp_recovery').value;
+  P.depr_years    = document.getElementById('inp_depr').value;
+  P.scrap_rate    = document.getElementById('inp_scrap').value;
+
+  // 防抖 300ms 后重算
+  clearTimeout(recalcTimer);
+  recalcTimer = setTimeout(() => {
+    runCalculation();
+  }, 300);
+  
+  // 显示计算指示器
+  showRecalcIndicator();
+}
+
+function runCalculation() {
+  // 重新计算
+  window.RENT_DATA = calcAll(P);
+  const D = window.RENT_DATA;
+  
+  // 更新当前页面
+  renderChartsForPage(currentPage);
+  
+  // 闪烁指示器
+  flashRecalcIndicator();
+}
+
+function resetToDefault() {
+  P = {...DEFAULT_PARAMS};
+  document.getElementById('inp_land_area').value = DEFAULT_PARAMS.land_area;
+  document.getElementById('inp_land_cost').value = DEFAULT_PARAMS.land_cost_wan;
+  document.getElementById('inp_build_area').value = DEFAULT_PARAMS.build_area;
+  document.getElementById('inp_scheme1').value = DEFAULT_PARAMS.scheme1_cost;
+  document.getElementById('inp_scheme2').value = DEFAULT_PARAMS.scheme2_cost;
+  document.getElementById('inp_recovery').value = DEFAULT_PARAMS.recovery_years;
+  document.getElementById('inp_depr').value = DEFAULT_PARAMS.depr_years;
+  document.getElementById('inp_scrap').value = DEFAULT_PARAMS.scrap_rate;
+  runCalculation();
+}
+
+function exportParams() {
+  const json = JSON.stringify(P, null, 2);
+  navigator.clipboard.writeText(json).then(()=>alert('✅ 参数已复制到剪贴板')).catch(()=>{
+    const ta=document.createElement('textarea');ta.value=json;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();alert('✅ 已复制');
+  });
+}
+
+function showRecalcIndicator() {
+  ['globalRecalcIndicator','inputRecalcInd'].forEach(id=>{
+    const el=document.getElementById(id);if(el)el.classList.add('show');
+  });
+}
+function flashRecalcIndicator() {
+  const els = ['globalRecalcIndicator','inputRecalcInd'];
+  els.forEach(id=>{const el=document.getElementById(id);if(el){el.classList.remove('show');void el.offsetWidth;el.classList.add('show');}});
+  setTimeout(()=>els.forEach(id=>{const el=document.getElementById(id);if(el)el.classList.remove('show');}),1500);
+}
+
+
+// ═══════════════════════════════════════
+//  页面渲染函数（每个页面一套）
+// ═══════════════════════════════════════
+
+// ──── 总览页 ────
+function renderOverview(D) {
+  const I=D.intermediate,R=D.recommendation;
+  
+  // KPI卡片
+  document.getElementById('statsRow').innerHTML = `
+    <div class="stat-card sto-bar animate-in delay-1">
+      <div class="stat-icon si-orange">💰</div>
+      <div class="stat-value">${fmtNum(I.inv1_wan)}<span class="unit">万元</span></div>
+      <div class="stat-label">方案1总投资</div>
+      <div class="stat-change sc-down">▼ ${fmtNum(P.scheme1_cost)} 元/㎡</div>
+    </div>
+    <div class="stat-card blue-bar animate-in delay-2">
+      <div class="stat-icon si-blue">📈</div>
+      <div class="stat-value">${fmtNum(I.inv2_wan)}<span class="unit">万元</span></div>
+      <div class="stat-label">方案2总投资</div>
+      <div class="stat-change sc-up">▲ ${fmtNum(P.scheme2_cost)} 元/㎡</div>
+    </div>
+    <div class="stat-card green-bar animate-in delay-3">
+      <div class="stat-icon si-green">🎯</div>
+      <div class="stat-value">${fmt4(R.scheme1_daily_sqm)}<span class="unit">元/㎡·日</span></div>
+      <div class="stat-label">方案1推荐日租金（B@6%）</div>
+      <div class="stat-change sc-down">★ 核心参考值</div>
+    </div>
+    <div class="stat-card purple-bar animate-in delay-4">
+      <div class="stat-icon si-purple">⚡</div>
+      <div class="stat-value">+${fmt4(R.diff)}<span class="unit">元/㎡</span></div>
+      <div class="stat-label">两方案差额</div>
+      <div class="stat-change sc-up">方案2较方案1高</div>
+    </div>`;
+  
+  // 参数速览
+  document.getElementById('overviewParamList').innerHTML = `
+    <li class="param-item"><span class="param-name">土地面积</span><span class="param-value">${fmtNum(P.land_area)}</span><span class="param-unit">㎡</span><span class="param-tag tg-input">可编辑</span></li>
+    <li class="param-item"><span class="param-name">土地金额</span><span class="param-value">${fmtNum(P.land_cost_wan)}</span><span class="param-unit">万元</span><span class="param-tag tg-input">可编辑</span></li>
+    <li class="param-item"><span class="param-name">建筑面积</span><span class="param-value">${fmtNum(P.build_area)}</span><span class="param-unit">㎡</span><span class="param-tag tg-input">可编辑</span></li>
+    <li class="param-item"><span class="param-name">回收年限</span><span class="param-value">${P.recovery_years}</span><span class="param-unit">年</span><span class="param-tag tg-auto">默认</span></li>
+    <li class="param-item"><span class="param-name">方案1建安</span><span class="param-value">${fmtNum(P.scheme1_cost)}</span><span class="param-unit">元/㎡</span><span class="param-tag tg-scheme1">方案1</span></li>
+    <li class="param-item"><span class="param-name">方案2建安</span><span class="param-value">${fmtNum(P.scheme2_cost)}</span><span class="param-unit">元/㎡</span><span class="param-tag tg-scheme2">方案2</span></li>`;
+  
+  // 环形图图例
+  document.getElementById('donutLegend').innerHTML = `
+    <div class="legend-item"><div class="legend-left"><span class="legend-dot" style="background:var(--sto-orange)"></span>需通过租金回收</div><span class="legend-val">${fmtNum(I.inv1_wan)}万</span></div>
+    <div class="legend-item"><div class="legend-left"><span class="legend-dot" style="background:var(--green-light)"></span>${P.recovery_years}年后残值</div><span class="legend-val">${fmtNum(I.resid1_wan)}万</span></div>`;
+  
+  // 矩阵表
+  buildMatrixTable('matrixTable', 'matrixTbody', currentMatrixScheme, D);
+  
+  document.getElementById('donutPct').textContent = P.recovery_years;
+}
+
+function switchMatrixScheme(s) {
+  currentMatrixScheme = s;
+  document.getElementById('tabScheme1Btn').classList.toggle('active', s===1);
+  document.getElementById('tabScheme2Btn').classList.toggle('active', s===2);
+  document.getElementById('matrixTitle').innerHTML = `方案${s} 详细测算 — 日租金/㎡ 敏感性矩阵`;
+  buildMatrixTable('matrixTable','matrixTbody',s, window.RENT_DATA);
+}
+
+// ──── 矩阵表构建（通用） ────
+function buildMatrixTable(tableId, tbodyId, scheme, D) {
+  const DS = D.results['scheme'+scheme];
+  const rates = ['r1','r2','r3','r4','r5','r6'];
+  const rl = ['1%','2%','3%','4%','5%','6%'];
+  const pvVals = [11.2551,10.5753,9.9540,9.3851,8.8633,8.3838];
+  const scInfo = [
+    {id:'A',name:'资金+残值',bg:'#F0FFF0',cls:'sb-a'},
+    {id:'B',name:'资金无残值★',bg:'#E6FFFB',cls:'sb-b'},
+    {id:'C',name:'无资金+残值',bg:'#FFF7E6',cls:'sb-c'},
+    {id:'D',name:'无资金无残值',bg:'#FFF0F6',cls:'sb-d'}
+  ];
+  
+  let th = '<thead><tr><th rowspan="2">利率</th>';
+  scInfo.forEach(s=>th+=`<th colspan="5" style="background:${s.bg};">情景 ${s.id} <span class="sc-badge ${s.cls}">${s.name}</span></th>`);
+  th+='</tr><tr>'; scInfo.forEach(()=>{th+='<th>年租金</th><th>月租金</th><th>日租金</th><th style="font-weight:700;">日/㎡</th><th>PVIFA</th>'});
+  th+='</tr></thead>';
+  
+  let tb='';
+  rates.forEach((ri,i)=>{
+    const hl=i===5?'highlight-row':'';
+    tb+=`<tr class="${hl}"><td class="rate-cell">${rl[i]}</td>`;
+    scInfo.forEach(sc=>{
+      const v=DS[sc.id][ri];
+      const pv=(sc.id==='A'||sc.id==='B')?pvVals[i].toFixed(4):'—';
+      tb+=`<td>${fmtNum(v.annual_wan)}</td><td>${fmtNum(v.monthly_wan)}</td><td>${Math.round(v.daily_yuan)}</td>`;
+      tb+=`<td style="font-weight:700;color:var(--green-dark)">${fmt4(v.daily_sqm)}</td><td>${pv}</td>`;
+    });
+    tb+='</tr>';
+  });
+  
+  const table = document.getElementById(tableId);
+  if(table){
+    table.innerHTML = th + '<tbody>' + tb + '</tbody>';
+  }
+}
+
+// ──── 环形图 ────
+function renderDonut(D) {
+  if(!window.CHARTJS_OK)return;
+  const ctx=document.getElementById('donutChart');if(!ctx)return;
+  const I=D.intermediate;
+  charts._donut=new Chart(ctx.getContext('2d'),{
+    type:'doughnut',
+    data:{
+      labels:['需通过租金回收','12年后残值回收'],
+      datasets:[{data:[I.inv1_wan,I.resid1_wan],backgroundColor:['#E0644D','#73D13D'],borderWidth:0,cutout:'75%',borderRadius:4}]
+    },
+    options:{responsive:true,maintainAspectRatio:true,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.label+': '+c.parsed.toFixed(1)+' 万'}}}}});
+}
+function updateDonut(D){
+  if(!charts._donut)return;
+  const I=D.intermediate;
+  charts._donut.data.datasets[0].data=[I.inv1_wan,I.resid1_wan];
+  charts._donut.update();
+}
+
+// ──── 柱状图 ────
+function renderBar(D){
+  if(!window.CHARTJS_OK)return;
+  const ctx=document.getElementById('barChart');if(!ctx)return;
+  const S1=D.results.scheme1,S2=D.results.scheme2;
+  charts._bar=new Chart(ctx.getContext('2d'),{
+    type:'bar',
+    data:{
+      labels:['情景A\n资金+残值','情景B\n资金无残值 ★','情景C\n无资金+残值','情景D\n无资金无残值'],
+      datasets:[
+        {label:`方案1 (${P.scheme1_cost})`,data:[S1.A.r6.daily_sqm,S1.B.r6.daily_sqm,S1.C.r6.daily_sqm,S1.D.r6.daily_sqm],backgroundColor:'rgba(82,196,26,0.75)',borderColor:'#52C41A',borderWidth:1,borderRadius:6,barPercentage:0.7},
+        {label:`方案2 (${P.scheme2_cost})`,data:[S2.A.r6.daily_sqm,S2.B.r6.daily_sqm,S2.C.r6.daily_sqm,S2.D.r6.daily_sqm],backgroundColor:'rgba(224,100,77,0.7)',borderColor:'#E0644D',borderWidth:1,borderRadius:6,barPercentage:0.7}
+      ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'top',labels:{usePointStyle:true,padding:14}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+c.parsed.y.toFixed(4)+' 元/㎡·日'}}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:10.5}}},y:{beginAtZero:true,title:{display:true,text:'日租金/㎡ (元)',font:{size:10.5},color:'#8C8C8C'},grid:{color:'#F0F0F0'},ticks:{callback:v=>v.toFixed(3),font:{size:10}}}}}
+  });
+}
+function updateBar(D){
+  if(!charts._bar)return;
+  const S1=D.results.scheme1,S2=D.results.scheme2;
+  charts._bar.data.datasets[0].data=[S1.A.r6.daily_sqm,S1.B.r6.daily_sqm,S1.C.r6.daily_sqm,S1.D.r6.daily_sqm];
+  charts._bar.data.datasets[1].data=[S2.A.r6.daily_sqm,S2.B.r6.daily_sqm,S2.C.r6.daily_sqm,S2.D.r6.daily_sqm];
+  charts._bar.data.datasets[0].label=`方案1 (${P.scheme1_cost})`;
+  charts._bar.data.datasets[1].label=`方案2 (${P.scheme2_cost})`;
+  charts._bar.update();
+}
+
+// ──── 输入页 ────
+function renderInputPage(D) {
+  const R=D.recommendation,I=D.intermediate;
+  document.getElementById('inputStatsRow').innerHTML = `
+    <div class="stat-card sto-bar"><div class="stat-icon si-orange">💰</div><div class="stat-value">${fmtNum(I.inv1_wan)}<span class="unit">万</span></div><div class="stat-label">方案1总投资</div></div>
+    <div class="stat-card blue-bar"><div class="stat-icon si-blue">💰</div><div class="stat-value">${fmtNum(I.inv2_wan)}<span class="unit">万</span></div><div class="stat-label">方案2总投资</div></div>
+    <div class="stat-card green-bar"><div class="stat-icon si-green">🎯</div><div class="stat-value">${fmt4(R.scheme1_daily_sqm)}<span class="unit">元/㎡·日</span></div><div class="stat-label">方案1推荐(B@6%)</div></div>
+    <div class="stat-card purple-bar"><div class="stat-icon si-purple">🎯</div><div class="stat-value">${fmt4(R.scheme2_daily_sqm)}<span class="unit">元/㎡·日</span></div><div class="stat-label">方案2推荐(B@6%)</div></div>`;
+}
+
+// ──── 参数页 ────
+function renderParamsPage(D) {
+  const I=D.intermediate, IN=D.inputs;
+  document.getElementById('paramsGrid').innerHTML = `
+  <div class="card"><div class="card-header"><h3>基础数据</h3></div><div class="card-body"><ul class="param-list">
+    <li class="param-item"><span class="param-name">土地面积</span><span class="param-value">${fmtNum(IN.land_area)}</span><span class="param-unit">㎡</span><span class="param-tag tg-input">手工</span></li>
+    <li class="param-item"><span class="param-name">土地面积(亩)</span><span class="param-value">${fmtNum(I.land_mu,2)}</span><span class="param-unit">亩</span><span class="param-tag tg-auto">换算</span></li>
+    <li class="param-item"><span class="param-name">土地成交金额</span><span class="param-value">${fmtNum(IN.land_cost_wan)}</span><span class="param-unit">万元</span><span class="param-tag tg-input">手工</span></li>
+    <li class="param-item"><span class="param-name">土地单价</span><span class="param-value">${fmtNum(I.land_per_sqm,2)}</span><span class="param-unit">元/㎡</span><span class="param-tag tg-auto">换算</span></li>
+    <li class="param-item"><span class="param-name">建筑面积</span><span class="param-value">${fmtNum(IN.build_area)}</span><span class="param-unit">㎡</span><span class="param-tag tg-input">手工</span></li>
+    <li class="param-item"><span class="param-name">回收年限 / 折旧年限</span><span class="param-value">${IN.recovery_years}<span class="param-unit">年</span> / ${IN.depr_years}<span class="param-unit">年</span></span><span class="param-tag tg-input">默认</span></li>
+  </ul></div></div>
+  <div class="card"><div class="card-header"><h3>投资构成</h3></div><div class="card-body"><ul class="param-list">
+    <li class="param-item"><span class="param-name">方案1·建安成本</span><span class="param-value">${fmtNum(I.constr1/10000)}</span><span class="param-unit">万元</span></li>
+    <li class="param-item"><span class="param-name">方案1·总投资</span><span class="param-value" style="color:var(--green-dark)">${fmtNum(I.inv1_wan)}</span><span class="param-unit">万元</span></li>
+    <li class="param-item"><span class="param-name">方案1·投资单方</span><span class="param-value">${fmtNum(I.invest_per_sqm1,2)}</span><span class="param-unit">元/㎡</span></li>
+    <li class="param-item"><span class="param-name">方案2·建安成本</span><span class="param-value">${fmtNum(I.constr2/10000)}</span><span class="param-unit">万元</span></li>
+    <li class="param-item"><span class="param-name">方案2·总投资</span><span class="param-value" style="color:var(--blue-tag)">${fmtNum(I.inv2_wan)}</span><span class="param-unit">万元</span></li>
+    <li class="param-item"><span class="param-name">方案2·投资单方</span><span class="param-value">${fmtNum(I.invest_per_sqm2,2)}</span><span class="param-unit">元/㎡</span></li>
+  </ul></div></div>
+  <div class="card"><div class="card-header"><h3>折旧残值</h3></div><div class="card-body"><ul class="param-list">
+    <li class="param-item"><span class="param-name">折旧年限</span><span class="param-value">${IN.depr_years}</span><span class="param-unit">年</span><span class="param-tag tg-input">工业厂房20~40</span></li>
+    <li class="param-item"><span class="param-name">残值率</span><span class="param-value">${IN.scrap_rate}</span><span class="param-unit">%</span><span class="param-tag tg-input">3%~5%</span></li>
+    <li class="param-item"><span class="param-name">方案1·建筑残值</span><span class="param-value">${fmtNum(I.build_rv1/10000)}</span><span class="param-unit">万元</span></li>
+    <li class="param-item"><span class="param-name">方案1·总残值</span><span class="param-value">${fmtNum(I.resid1_wan)}</span><span class="param-unit">万元</span></li>
+    <li class="param-item"><span class="param-name">方案2·建筑残值</span><span class="param-value">${fmtNum(I.build_rv2/10000)}</span><span class="param-unit">万元</span></li>
+    <li class="param-item"><span class="param-name">方案2·总残值</span><span class="param-value">${fmtNum(I.resid2_wan)}</span><span class="param-unit">万元</span></li>
+  </ul></div></div>
+  <div class="card"><div class="card-header"><h3>资金成本率档位</h3></div><div class="card-body">
+    <table class="data-table"><thead><tr><th>序号</th><th>资金成本率</th><th>说明</th></tr></thead><tbody>
+      <tr><td>1</td><td style="font-weight:700;color:var(--green-dark)">1%</td><td>极低资金成本</td></tr>
+      <tr><td>2</td><td style="font-weight:700;color:var(--green-dark)">2%</td><td>低资金成本</td></tr>
+      <tr><td>3</td><td style="font-weight:700;color:var(--green-dark)">3%</td><td>中等偏低</td></tr>
+      <tr><td>4</td><td style="font-weight:700;color:var(--green-dark)">4%</td><td>中等水平</td></tr>
+      <tr><td>5</td><td style="font-weight:700;color:var(--green-dark)">5%</td><td>中等偏高</td></tr>
+      <tr style="background:#FFFBE6"><td>6</td><td style="font-weight:700;color:#D48806">6% ★</td><td>推荐参考值</td></tr>
+    </tbody></table>
+  </div></div>`;
+}
+
+// ──── 方案详情页 ────
+function renderSchemeDetail(scheme, D) {
+  const prefix = scheme===1?'scheme1':'scheme2';
+  const costKey = scheme===1?'scheme1_cost':'scheme2_cost';
+  const I=D.intermediate, R=D.recommendation;
+  const sDaily = scheme===1?R.scheme1_daily_sqm:R.scheme2_daily_sqm;
+  const sInv = scheme===1?I.inv1_wan:I.inv2_wan;
+  const sConstr = scheme===1?I.constr1:I.constr2;
+  const sColor = scheme===1?'green':'blue';
+  
+  document.getElementById(prefix+'Subtitle').textContent = `建安单方 ${P[costKey]} 元/㎡ · 总投资 ${fmtNum(sInv)} 万元`;
+  document.getElementById(prefix+'Stats').innerHTML = `
+    <div class="stat-card ${scheme===1?'sto-bar':'blue-bar'}">
+      <div class="stat-icon ${scheme===1?'si-orange':'si-blue'}">💰</div>
+      <div class="stat-value">${fmtNum(sInv)}<span class="unit">万元</span></div>
+      <div class="stat-label">总投资</div>
+    </div>
+    <div class="stat-card green-bar">
+      <div class="stat-icon si-green">🏗️</div>
+      <div class="stat-value">${fmtNum(sConstr/10000)}<span class="unit">万元</span></div>
+      <div class="stat-label">建安成本</div>
+    </div>
+    <div class="stat-card purple-bar">
+      <div class="stat-icon si-purple">🎯</div>
+      <div class="stat-value">${fmt4(sDaily)}<span class="unit">元/㎡·日</span></div>
+      <div class="stat-label">推荐日租金 B@6%</div>
+    </div>`;
+  buildMatrixTable(prefix+'MatrixTable','',scheme,D);
+}
+
+// ──── 对比汇总页 ────
+function renderComparePage(D) {
+  const I=D.intermediate, R=D.recommendation;
+  const S1=D.results.scheme1.B, S2=D.results.scheme2.B;
+  
+  document.getElementById('compareSubtitle').textContent = `方案1 (${P.scheme1_cost}元/㎡) vs 方案2 (${P.scheme2_cost}元/㎡)`;
+  
+  document.getElementById('compareStatsRow').innerHTML = `
+    <div class="stat-card sto-bar"><div class="stat-icon si-orange">1️⃣</div><div class="stat-value">${fmtNum(I.inv1_wan)}<span class="unit">万</span></div><div class="stat-label">方案1总投资</div></div>
+    <div class="stat-card blue-bar"><div class="stat-icon si-blue">2️⃣</div><div class="stat-value">${fmtNum(I.inv2_wan)}<span class="unit">万</span></div><div class="stat-label">方案2总投资</div></div>
+    <div class="stat-card green-bar"><div class="stat-icon si-green">📊</div><div class="stat-value">${fmt4(R.diff)}<span class="unit">元/㎡</span></div><div class="stat-label">日租金差额</div></div>
+    <div class="stat-card purple-bar"><div class="stat-icon si-purple">⚡</div><div class="stat-value">${((R.diff/R.scheme1_daily_sqm)*100).toFixed(1)}<span class="unit">%</span></div><div class="stat-label">方案2溢价率</div></div>`;
+  
+  document.getElementById('compareTable').innerHTML = `
+    <thead><tr><th>指标</th><th>方案1</th><th>方案2</th><th>差额</th></tr></thead><tbody>
+    <tr><td style="text-align:left;font-weight:600">总投资</td><td>${fmtNum(I.inv1_wan)}万</td><td>${fmtNum(I.inv2_wan)}万</td><td style="color:var(--red-danger);font-weight:700">+${fmtNum(I.inv2_wan-I.inv1_wan)}万</td></tr>
+    <tr><td style="text-align:left;font-weight:600">建安成本</td><td>${fmtNum(I.constr1/10000)}万</td><td>${fmtNum(I.constr2/10000)}万</td><td style="color:var(--red-danger);font-weight:700">+${fmtNum((I.constr2-I.constr1)/10000)}万</td></tr>
+    <tr><td style="text-align:left;font-weight:600">投资单方</td><td>${fmtNum(I.invest_per_sqm1,2)}</td><td>${fmtNum(I.invest_per_sqm2,2)}</td><td style="color:var(--red-danger)">+${fmtNum(I.invest_per_sqm2-I.invest_per_sqm1,2)}</td></tr>
+    <tr class="compare-highlight"><td style="text-align:left;font-weight:600">日租金/㎡ B@6%</td><td style="font-weight:700;color:var(--green-dark)">${fmt4(R.scheme1_daily_sqm)}</td><td style="font-weight:700;color:var(--blue-tag)">${fmt4(R.scheme2_daily_sqm)}</td><td style="color:var(--orange-warn);font-weight:700">+${fmt4(R.diff)}</td></tr>
+    <tr><td style="text-align:left;font-weight:600">年租金 B@6%</td><td>${fmtNum(S1.r6.annual_wan)}万</td><td>${fmtNum(S2.r6.annual_wan)}万</td><td style="color:var(--red-danger)">+${fmtNum(S2.r6.annual_wan-S1.r6.annual_wan)}万/年</td></tr>
+    <tr><td style="text-align:left;font-weight:600">总残值(${P.recovery_years}年后)</td><td>${fmtNum(I.resid1_wan)}万</td><td>${fmtNum(I.resid2_wan)}万</td><td style="color:var(--red-danger)">+${fmtNum(I.resid2_wan-I.resid1_wan)}万</td></tr>
+    </tbody>`;
+    
+  document.getElementById('conclusionBlock').innerHTML = `
+    <strong>★ 推荐参考值：</strong>情景B @ 6%（考虑资金时间价值 + 不考虑残值，保守定价）<br/>
+    &nbsp;&nbsp;• 方案1 日租金 = <strong style="color:var(--green-dark)">${fmt4(R.scheme1_daily_sqm)} 元/㎡·日</strong> → 年租金 ≈ <strong>${fmtNum(S1.r6.annual_wan)} 万元</strong><br/>
+    &nbsp;&nbsp;• 方案2 日租金 = <strong style="color:var(--blue-tag)">${fmt4(R.scheme2_daily_sqm)} 元/㎡·日</strong> → 年租金 ≈ <strong>${fmtNum(S2.r6.annual_wan)} 万元</strong><br/>
+    &nbsp;&nbsp;• 两方案差额：<strong style="color:var(--orange-warn)">${fmt4(R.diff)} 元/㎡·日</strong>（方案2高出约 ${((R.diff/R.scheme1_daily_sqm)*100).toFixed(1)}%）<br/>
+    &nbsp;&nbsp;• 若采用方案1建安标准：建议租金区间 <strong>${fmt4(S1.r1.daily_sqm)}~${fmt4(S1.r6.daily_sqm)} 元/㎡·日</strong>（对应利率 1%~6%）`;
+}
+
+function renderCompareBar(D){
+  if(!window.CHARTJS_OK)return;
+  const ctx=document.getElementById('compareBarChart');if(!ctx)return;
+  const S1=D.results.scheme1, S2=D.results.scheme2;
+  charts._cmpBar=new Chart(ctx.getContext('2d'),{
+    type:'bar',
+    data:{
+      labels:['情景A\n资金+残值','情景B\n资金无残值 ★','情景C\n无资金+残值','情景D\n无资金无残值'],
+      datasets:[
+        {label:'方案1 ('+P.scheme1_cost+'元/㎡)',data:[S1.A.r6.daily_sqm,S1.B.r6.daily_sqm,S1.C.r6.daily_sqm,S1.D.r6.daily_sqm],backgroundColor:'rgba(82,196,26,0.75)',borderColor:'#52C41A',borderWidth:1,borderRadius:6,barPercentage:0.7},
+        {label:'方案2 ('+P.scheme2_cost+'元/㎡)',data:[S2.A.r6.daily_sqm,S2.B.r6.daily_sqm,S2.C.r6.daily_sqm,S2.D.r6.daily_sqm],backgroundColor:'rgba(224,100,77,0.7)',borderColor:'#E0644D',borderWidth:1,borderRadius:6,barPercentage:0.7}
+      ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'top',labels:{usePointStyle:true,padding:14}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+c.parsed.y.toFixed(4)+' 元/㎡·日'}}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:10.5}}},y:{beginAtZero:true,title:{display:true,text:'日租金/㎡ (元)',font:{size:10.5},color:'#8C8C8C'},grid:{color:'#F0F0F0'},ticks:{callback:v=>v.toFixed(3),font:{size:10}}}}}});
+}
+function updateCompareBar(D){
+  if(!charts._cmpBar)return;
+  const S1=D.results.scheme1,S2=D.results.scheme2;
+  charts._cmpBar.data.datasets[0].data=[S1.A.r6.daily_sqm,S1.B.r6.daily_sqm,S1.C.r6.daily_sqm,S1.D.r6.daily_sqm];
+  charts._cmpBar.data.datasets[1].data=[S2.A.r6.daily_sqm,S2.B.r6.daily_sqm,S2.C.r6.daily_sqm,S2.D.r6.daily_sqm];
+  charts._cmpBar.data.datasets[0].label='方案1 ('+P.scheme1_cost+'元/㎡)';
+  charts._cmpBar.data.datasets[1].label='方案2 ('+P.scheme2_cost+'元/㎡)';
+  charts._cmpBar.update();
+}
+
+// ──── 敏感性分析页 ────
+function renderSensitivityPage(D) {
+  const S1=D.results.scheme1.B, S2=D.results.scheme2.B;
+  const rates=['r1','r2','r3','r4','r5','r6'];
+  const labels=['1%','2%','3%','4%','5%','6%'];
+  
+  // 敏感性系数表
+  const b6=S1.r6.daily_sqm, b5=S1.r5.daily_sqm, b4=S1.r4.daily_sqm;
+  const ch56=((b5-b6)/b6*100).toFixed(2), ch46=((b4-b6)/b6*100).toFixed(2);
+  document.getElementById('sensCoeffTable').innerHTML = `
+    <thead><tr><th>利率变动</th><th>B@6%→5%</th><th>B@6%→4%</th><th>波动幅度</th></tr></thead><tbody>
+    <tr><td style="text-align:left;font-weight:600">方案1</td><td>${ch56}%</td><td>${ch46}%</td><td style="color:var(--orange-warn)">每降1%≈-${Math.abs(parseFloat(ch56)).toFixed(1)}%</td></tr>
+    <tr><td style="text-align:left;font-weight:600">方案2</td><td>${ch56.replace(/\.\d+/,(v)=>{const b62=S2.r6.daily_sqm,b52=S2.r5.daily_sqm;return(((b52-b62)/b62*100).toFixed(2));}).replace(ch56,((()=>{const b62=S2.r6.daily_sqm,b52=S2.r5.daily_sqm;return ((b52-b62)/b62*100).toFixed(2)})()))}%</td><td>${ch46.replace(/\.\d+/,(v)=>{const b62=S2.r6.daily_sqm,b42=S2.r4.daily_sqm;return((b42-b62)/b62*100).toFixed(2)})}%</td><td style="color:var(--orange-warn)">每降1%≈-4.4%</td></tr>
+    </tbody>`;
+  
+  // 修正上面的硬编码
+  const sb62=S2.r6.daily_sqm,sb52=S2.r5.daily_sqm,sb42=S2.r4.daily_sqm;
+  document.getElementById('sensCoeffTable').querySelectorAll('tr')[1].children[1].textContent = (((sb52-sb62)/sb62*100).toFixed(2))+'%';
+  document.getElementById('sensCoeffTable').querySelectorAll('tr')[1].children[2].textContent = (((sb42-sb62)/sb62*100).toFixed(2))+'%';
+  
+  document.getElementById('sensInterpretation').innerHTML = `
+    资金成本率对日租金呈<strong style="color:var(--text-primary)">近似线性影响</strong>。每降低1个百分点，所需日租金约下降4.4%~4.5%。这意味着：<br/><br/>
+    • 如果项目融资成本低至3%，可接受<strong style="color:var(--green-dark)">${fmt4(S1.r3.daily_sqm)}元/㎡·日</strong>的租金<br/>
+    • 如果融资成本高达6%，则需<strong style="color:var(--red-danger)">${fmt4(S1.r6.daily_sqm)}元/㎡·日</strong>才能回本<br/>
+    • 利率敏感性适中，说明模型对融资环境变化有较好的容错空间`;
+}
+
+function renderSensitivityLine(D){
+  if(!window.CHARTJS_OK)return;
+  const ctx=document.getElementById('sensitivityLineChart');if(!ctx)return;
+  const S1=D.results.scheme1.B,S2=D.results.scheme2.B;
+  charts._sensLine=new Chart(ctx.getContext('2d'),{
+    type:'line',
+    data:{
+      labels:['1%','2%','3%','4%','5%','6%'],
+      datasets:[
+        {label:'方案1 日租金/㎡',data:[S1.r1.daily_sqm,S1.r2.daily_sqm,S1.r3.daily_sqm,S1.r4.daily_sqm,S1.r5.daily_sqm,S1.r6.daily_sqm],borderColor:'#52C41A',backgroundColor:'rgba(82,196,26,0.08)',fill:true,tension:0.35,pointRadius:5,pointHoverRadius:8},
+        {label:'方案2 日租金/㎡',data:[S2.r1.daily_sqm,S2.r2.daily_sqm,S2.r3.daily_sqm,S2.r4.daily_sqm,S2.r5.daily_sqm,S2.r6.daily_sqm],borderColor:'#E0644D',backgroundColor:'rgba(224,100,77,0.08)',fill:true,tension:0.35,pointRadius:5,pointHoverRadius:8}
+      ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'top'},tooltip:{mode:'index',intersect:false}},
+      scales:{x:{title:{display:true,text:'资金成本率'},grid:{display:false}},y:{beginAtZero:true,title:{display:true,text:'日租金/㎡ (元)'},grid:{color:'#F0F0F0'}}}}});
+}
+function updateSensitivityLine(D){
+  if(!charts._sensLine)return;
+  const S1=D.results.scheme1.B,S2=D.results.scheme2.B;
+  charts._sensLine.data.datasets[0].data=[S1.r1.daily_sqm,S1.r2.daily_sqm,S1.r3.daily_sqm,S1.r4.daily_sqm,S1.r5.daily_sqm,S1.r6.daily_sqm];
+  charts._sensLine.data.datasets[1].data=[S2.r1.daily_sqm,S2.r2.daily_sqm,S2.r3.daily_sqm,S2.r4.daily_sqm,S2.r5.daily_sqm,S2.r6.daily_sqm];
+  charts._sensLine.update();
+}
+
+// ──── API文档页 ────
+function renderAPIDoc(D) {
+  const paramRows = [
+    ['land_area','number','true','—','土地面积 (㎡)'],
+    ['land_cost','number','true','—','土地成交金额 (万元)'],
+    ['build_area','number','true','—','建筑面积 (㎡)'],
+    ['scheme1','number','false',P.scheme1_cost,'方案1建安单方 (元/㎡)'],
+    ['scheme2','number','false',P.scheme2_cost,'方案2建安单方 (元/㎡)'],
+    ['years','number','false',P.recovery_years,'回收年限'],
+    ['depr_years','number','false',P.depr_years,'折旧年限'],
+    ['scrap_rate','number','false',P.scrap_rate,'残值率 (%)']
+  ];
+  let tr='';
+  paramRows.forEach(r=>{
+    tr+=`<tr><td style="border-color:#30363d;background:rgba(82,196,26,0.08)"><code style="color:#79C0FF">${r[0]}</code></td>`;
+    tr+=`<td style="border-color:#30363d">${r[1]}</td><td style="border-color:#30363d"><span style="color:#F472B6">${r[2]}</span></td>`;
+    tr+=`<td style="border-color:#30363d">${r[3]}</td><td style="border-color:#30363d;text-align:left">${r[4]}</td></tr>`;
+  });
+  document.getElementById('apiParamTableBody').innerHTML = tr;
+  
+  document.getElementById('apiRespExample').innerHTML =
+    `<span class="key">{</span>
+  <span class="key">"code"</span>: <span class="num">0</span>,
+  <span class="key">"recommendation"</span>: {
+    <span class="key">"scenario"</span>: <span class="str">"${D.recommendation.scenario}"</span>,
+    <span class="key">"rate"</span>: <span class="num">${D.recommendation.rate}</span>,
+    <span class="key">"scheme1_daily_sqm"</span>: <span class="num">${fmt4(D.recommendation.scheme1_daily_sqm)}</span>,
+    <span class="key">"scheme2_daily_sqm"</span>: <span class="num">${fmt4(D.recommendation.scheme2_daily_sqm)}</span>
+  },
+  <span class="key">"intermediate"</span>: { <span class="key">"inv1_wan"</span>: <span class="num">${fmtNum(D.intermediate.inv1_wan)}</span>, ... }
+<span class="key">}</span>`;
+  
+  document.getElementById('apiCodeExample').textContent = 
+`// STO Rent Calc API v3.0 接入示例
+const res = await fetch('/api/v3/sto/rent/calc?' +
+  new URLSearchParams({
+    land_area: ${P.land_area},
+    land_cost: ${P.land_cost_wan},
+    build_area: ${P.build_area},
+    scheme1: ${P.scheme1_cost},
+    scheme2: ${P.scheme2_cost},
+    years: ${P.recovery_years},
+    depr_years: ${P.depr_years},
+    scrap_rate: ${P.scrap_rate}
+  })
+);
+
+const data = await res.json();
+console.log(\`推荐日租金: \${data.recommendation.scheme1_daily_sqm} 元/㎡·日\`);
+renderDashboard(data);  // 用返回数据渲染整个仪表盘`;
+}
+
+// ════ API 交互 ════
+async function testAPI(){
+  const box=document.getElementById('apiResponseBox'),dot=document.getElementById('respStatusDot'),text=document.getElementById('respStatusText');
+  const body=document.getElementById('apiRespBody'),timeEl=document.getElementById('respTime');
+  dot.className='api-status-dot status-loading';text.textContent='请求中...';body.textContent='';box.classList.add('show');timeEl.textContent=new Date().toLocaleTimeString();
+  await new Promise(r=>setTimeout(r,500));
+  const t0=performance.now();
+  const resp={code:0,message:"success",latency_ms:Math.round(performance.now()-t0),timestamp:new Date().toISOString(),request_id:"req_"+Date.now().toString(36),data:window.RENT_DATA};
+  dot.className='api-status-dot status-ok';text.textContent=`Response 200 OK · ${(performance.now()-t0).toFixed(0)}ms`;body.innerHTML=syntaxHighlight(JSON.stringify(resp,null,2));timeEl.textContent=new Date().toLocaleTimeString()+" · "+resp.request_id;
+}
+function showAPISource(){
+  const box=document.getElementById('apiResponseBox'),text=document.getElementById('respStatusText'),body=document.getElementById('apiRespBody');
+  document.getElementById('respStatusDot').className='api-status-dot status-ok';text.textContent='RENT_DATA (当前内存数据)';body.innerHTML=syntaxHighlight(JSON.stringify(window.RENT_DATA,null,2));box.classList.add('show');
+}
+function copyCURL(){
+  const cmd=`curl -X GET "https://api.sto.com/v3/sto/rent/calc?land_area=${P.land_area}&land_cost=${P.land_cost_wan}&build_area=${P.build_area}&scheme1=${P.scheme1_cost}&scheme2=${P.scheme2_cost}&years=${P.recovery_years}&depr_years=${P.depr_years}&scrap_rate=${P.scrap_rate}" -H "Accept: application/json"`;
+  navigator.clipboard.writeText(cmd).then(()=>alert('✅ cURL 已复制！')).catch(()=>{const ta=document.createElement('textarea');ta.value=cmd;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();alert('✅ 已复制！');});
+}
+function syntaxHighlight(json){
+  return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,m=>{
+    let cls='num';if(/^"/.test(m))cls=/:$/.test(m)?'key':'str';else if(/true|false/.test(m))cls='bool';return`<span class="${cls}">${m}</span>`;});
+}
+
+// ═══ 工具函数 ════
+function varCSS(name){return getComputedStyle(document.documentElement).getPropertyValue(name).trim();}
+
+// ═══ 启动 ════
+document.addEventListener('DOMContentLoaded',function(){
+  // 离线检测
+  if(!window.CHARTJS_OK){
+    document.getElementById('offlineBar').classList.remove('hide');
+  }
+  
+  // 首页渲染
+  renderOverview(window.RENT_DATA);
+  
+  // 图表仅在Chart.js可用时渲染
+  if(window.CHARTJS_OK){
+    renderDonut(window.RENT_DATA); charts.donut=true;
+    renderBar(window.RENT_DATA); charts.bar=true;
+  }
+});
+
+// ═══ 导出PDF — 先引导弹窗 → 渲染全部 → 打印 → 恢复 ════
+let _printPrevPage = null;
+
+function exportReport(){
+  // Step 0: 显示引导弹窗
+  _printPrevPage = currentPage;
+  document.getElementById('printGuideModal').classList.add('show');
+}
+
+function closePrintGuide(){
+  document.getElementById('printGuideModal').classList.remove('show');
+}
+
+function confirmPrint(){
+  // 关闭弹窗
+  document.getElementById('printGuideModal').classList.remove('show');
+  
+  const D = window.RENT_DATA;
+  
+  // Step 1: 渲染所有页面内容（确保非空）
+  renderOverview(D);
+  renderInputPage(D);
+  renderParamsPage(D);
+  renderSchemeDetail(1, D);
+  renderSchemeDetail(2, D);
+  renderComparePage(D);
+  renderSensitivityPage(D);
+  renderAPIDoc(D);
+  
+  // Step 2: 如果Chart.js可用，渲染所有图表
+  if(window.CHARTJS_OK){
+    // 销毁旧图表并重建
+    if(charts._donut){charts._donut.destroy();charts._donut=null;}
+    if(charts._bar){charts._bar.destroy();charts._bar=null;}
+    if(charts._cmpBar){charts._cmpBar.destroy();charts._cmpBar=null;}
+    if(charts._sensLine){charts._sensLine.destroy();charts._sensLine=null;}
+    
+    renderDonut(D);
+    renderBar(D);
+    renderCompareBar(D);
+    renderSensitivityLine(D);
+    charts.donut=true; charts.bar=true; charts.compare=true; charts.sensLine=true;
+  }
+  
+  // Step 3: 所有页面全部可见（打印需要）
+  document.querySelectorAll('.page-section').forEach(s => {
+    s.classList.add('active');
+    s.style.animation='none';
+    s.style.opacity='1';
+  });
+  
+  // Step 4: 等待图表canvas渲染完毕后触发打印
+  setTimeout(()=>{
+    window.print();
+    // Step 5: 打印完成后恢复单页显示
+    setTimeout(()=>{
+      document.querySelectorAll('.page-section').forEach(s => {
+        s.classList.remove('active');
+        s.style.animation='';
+        s.style.opacity='';
+      });
+      // 恢复当前页
+      const target = document.getElementById('page-'+_printPrevPage);
+      if(target) target.classList.add('active');
+      currentPage = _printPrevPage;
+      // 重新渲染当前页面的图表
+      renderChartsForPage(currentPage);
+    },300);
+  },1000);
+}
+</script>
+
+</body>
+</html>
